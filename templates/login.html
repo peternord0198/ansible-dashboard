@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="da" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log ind · ZL-Ansible</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="/static/vendor/tailwind.js"></script>
+</head>
+<body class="flex min-h-screen items-center justify-center bg-[#080b0a] px-4 py-10 text-zinc-100 antialiased">
+  <main class="w-full max-w-md">
+    <div class="mb-6 flex flex-col items-center text-center">
+      <div class="flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400 shadow-[0_0_50px_rgba(16,185,129,0.12)]">
+        <i data-lucide="square-terminal" class="h-8 w-8"></i>
+      </div>
+      <h1 class="mt-4 text-3xl font-bold tracking-tight text-zinc-50">ZL-Ansible</h1>
+      <p class="mt-1 text-sm text-zinc-500">Ansible Control Panel</p>
+    </div>
+
+    <div class="rounded-2xl border border-white/[0.08] bg-[#111614] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+      <div class="mb-5">
+        <h2 class="text-base font-semibold text-zinc-100">Log ind</h2>
+        <p class="mt-1 text-xs text-zinc-500">Brug din adgang til ZL-Ansible.</p>
+      </div>
+
+      {% if error %}
+      <div class="mb-4 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-3 py-2.5 text-xs leading-5 text-red-200">
+        <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0 text-red-400"></i>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="post" action="/login" class="space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div>
+          <label class="field-label" for="username">Brugernavn</label>
+          <div class="relative">
+            <i data-lucide="user-round" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500"></i>
+            <input id="username" name="username" type="text" class="field-input pl-9" autocomplete="username" autofocus required placeholder="root">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="password">Adgangskode</label>
+          <div class="relative">
+            <i data-lucide="lock-keyhole" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500"></i>
+            <input id="password" name="password" type="password" class="field-input pl-9 pr-10" autocomplete="current-password" required placeholder="••••••••">
+            <button id="togglePassword" type="button" class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-white/5 hover:text-zinc-300" aria-label="Vis adgangskode">
+              <i data-lucide="eye" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-emerald-950 transition-colors hover:bg-emerald-400">
+          <i data-lucide="log-in" class="h-4 w-4"></i>
+          Log ind
+        </button>
+      </form>
+    </div>
+
+    <p class="mt-5 text-center text-[11px] text-zinc-600">Adgang kræver gyldigt brugernavn og adgangskode.</p>
+  </main>
+
+  <script src="/static/vendor/lucide.min.js"></script>
+  <script>
+    lucide.createIcons();
+    const passwordInput = document.getElementById("password");
+    document.getElementById("togglePassword").addEventListener("click", () => {
+      passwordInput.type = passwordInput.type === "password" ? "text" : "password";
+    });
+  </script>
+</body>
+</html>

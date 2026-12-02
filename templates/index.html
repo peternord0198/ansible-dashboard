@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="da" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>ZL-Ansible</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+  <script src="/static/vendor/tailwind.js"></script>
+</head>
+<body class="h-full bg-[#080b0a] text-zinc-100 antialiased">
+  <div class="flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
+    <header class="flex h-16 shrink-0 items-center justify-between border-b border-white/5 bg-[#0b0f0e]/95 px-4 md:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <button id="sidebarToggle" type="button" class="icon-button md:hidden" aria-label="Åbn mappeoversigt">
+          <i data-lucide="menu" class="h-5 w-5"></i>
+        </button>
+        <button id="brandHomeBtn" type="button" class="flex min-w-0 items-center gap-3 text-left" title="Tilbage til playbooks" aria-label="Tilbage til playbooks">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+            <i data-lucide="terminal" class="h-5 w-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-100">ZL-Ansible</h1>
+            <p class="truncate font-mono text-[11px] text-zinc-500">Ansible Control Panel · /root/ansible</p>
+          </div>
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="hidden items-center gap-2 rounded-full border border-white/5 bg-white/[0.03] px-3 py-1.5 text-[11px] text-zinc-400 sm:flex">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          <span id="serverStatus">localhost</span>
+        </div>
+        <div class="hidden items-center gap-2 rounded-full border border-white/5 bg-white/[0.03] px-3 py-1.5 text-[11px] text-zinc-400 sm:flex">
+          <i data-lucide="user-round" class="h-3.5 w-3.5"></i>
+          <span>{{ username }}</span>
+        </div>
+        <button id="inventoryBtn" type="button" class="secondary-button px-2.5 py-2 text-[11px]" title="Rediger /etc/ansible/hosts" aria-label="Rediger hosts-fil">
+          <i data-lucide="file-cog" class="h-3.5 w-3.5"></i>
+          <span class="hidden xl:inline">Hosts</span>
+        </button>
+        <button id="sshKeyBtn" type="button" class="secondary-button px-2.5 py-2 text-[11px]" title="Send SSH-nøgle" aria-label="Send SSH-nøgle">
+          <i data-lucide="key-round" class="h-3.5 w-3.5"></i>
+          <span class="hidden xl:inline">SSH-nøgle</span>
+        </button>
+        <button id="pingBtn" type="button" class="secondary-button px-2.5 py-2 text-[11px]" title="Ping IP eller subnet" aria-label="Ping IP eller subnet">
+          <i data-lucide="activity" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Ping</span>
+        </button>
+        <button id="shellBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-300 hover:bg-emerald-500/20" title="Åbn lokal CLI på Ansible-serveren" aria-label="Åbn lokal CLI på Ansible-serveren">
+          <i data-lucide="square-terminal" class="h-3.5 w-3.5"></i>
+          <span>Shell</span>
+        </button>
+        <button id="vaultBtn" type="button" class="secondary-button px-2.5 py-2 text-[11px]" title="Vault / Group Vars" aria-label="Vault / Group Vars" aria-pressed="false">
+          <i data-lucide="lock-keyhole" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Vault</span>
+        </button>
+        <button id="headerRefresh" type="button" class="icon-button" aria-label="Opdater filer">
+          <i data-lucide="refresh-cw" class="h-4 w-4"></i>
+        </button>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="icon-button" aria-label="Log ud" title="Log ud">
+            <i data-lucide="log-out" class="h-4 w-4"></i>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <div class="relative flex min-h-0 flex-1">
+      <div id="sidebarOverlay" class="fixed inset-0 z-30 hidden bg-black/70 md:hidden"></div>
+
+      <aside id="sidebar" class="absolute inset-y-0 left-0 z-40 flex w-80 max-w-[85vw] -translate-x-full flex-col border-r border-white/5 bg-[#0b0f0e] md:relative md:z-0 md:flex md:translate-x-0">
+        <div class="flex h-14 shrink-0 items-center justify-between border-b border-white/5 px-4">
+          <div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            <i data-lucide="folders" class="h-4 w-4"></i>
+            Filer
+          </div>
+          <button id="treeRefresh" type="button" class="icon-button h-8 w-8" aria-label="Scan mapper igen">
+            <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
+          </button>
+        </div>
+        <div class="grid shrink-0 grid-cols-2 gap-2 border-b border-white/5 px-3 py-2">
+          <button id="newFolderBtn" type="button" class="secondary-button px-2 py-2 text-[11px]">
+            <i data-lucide="folder-plus" class="h-3.5 w-3.5"></i>
+            Ny mappe
+          </button>
+          <button id="newPlaybookBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 px-2 py-2 text-[11px] text-emerald-300 hover:bg-emerald-500/20">
+            <i data-lucide="file-plus-2" class="h-3.5 w-3.5"></i>
+            Ny playbook
+          </button>
+        </div>
+        <div class="shrink-0 border-b border-white/5 px-4 py-2">
+          <p class="text-[10px] text-zinc-500">Standard: <span id="createTarget" class="font-mono text-zinc-400">/root/ansible</span> · højreklik for undermappe</p>
+        </div>
+        <div id="tree" class="scrollbar flex-1 overflow-y-auto px-2 py-3">
+          <div class="flex items-center gap-2 px-3 py-4 text-xs text-zinc-500">
+            <i data-lucide="loader-circle" class="h-4 w-4 animate-spin"></i>
+            Scanner /root/ansible...
+          </div>
+        </div>
+        <div class="shrink-0 border-t border-white/5 px-4 py-3">
+          <p id="treeMeta" class="text-[11px] text-zinc-500">Indlæser...</p>
+        </div>
+      </aside>
+
+      <main class="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
+        <section id="playbookSummarySection" class="shrink-0 p-4 md:p-5 lg:p-6">
+          <div id="emptyState" class="flex min-h-[230px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-[#0d1210] px-6 py-10 text-center">
+            <div class="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/5 bg-white/[0.03] text-zinc-500">
+              <i data-lucide="server-cog" class="h-7 w-7"></i>
+            </div>
+            <h2 class="mt-4 text-base font-semibold text-zinc-200">Vælg en playbook</h2>
+            <p class="mt-1 max-w-md text-sm text-zinc-500">Vælg en playbook i mappetræet, eller opret en ny mappe/playbook i venstre sidebar. Du kan også redigere og flytte filer direkte fra træet.</p>
+          </div>
+
+          <div id="playbookPanel" class="hidden space-y-4">
+            <div class="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(330px,0.8fr)]">
+              <div class="rounded-2xl border border-white/5 bg-[#111614] p-5 shadow-[0_10px_40px_rgba(0,0,0,0.18)]">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex min-w-0 items-start gap-3">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] text-emerald-400">
+                      <i data-lucide="file-code-2" class="h-5 w-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                      <h2 id="pbName" class="truncate text-lg font-semibold tracking-tight text-zinc-100">Playbook</h2>
+                      <p id="pbFolder" class="mt-0.5 truncate font-mono text-[11px] text-zinc-500">/</p>
+                    </div>
+                  </div>
+                  <div id="pbStatus" class="badge border-zinc-500/20 bg-zinc-500/10 text-zinc-400">Ingen kørsler</div>
+                </div>
+
+                <div class="mt-5 grid gap-3 sm:grid-cols-2">
+                  <div class="info-cell sm:col-span-2">
+                    <p class="info-label">Filsti</p>
+                    <p id="pbPath" class="truncate font-mono text-xs text-zinc-300">—</p>
+                  </div>
+                  <div class="info-cell">
+                    <p class="info-label">Seneste status</p>
+                    <div id="pbLastStatus" class="mt-1 text-sm text-zinc-400">Ingen kørsler endnu</div>
+                  </div>
+                  <div class="info-cell">
+                    <p class="info-label">Sidste kørsel</p>
+                    <p id="pbLastRun" class="mt-1 text-sm text-zinc-300">—</p>
+                  </div>
+                  <div class="info-cell">
+                    <p class="info-label">Planlagt interval</p>
+                    <p id="pbSchedule" class="mt-1 text-sm text-zinc-300">Manuel</p>
+                  </div>
+                  <div class="info-cell">
+                    <p class="info-label">Næste planlagte kørsel</p>
+                    <p id="pbNextRun" class="mt-1 text-sm text-zinc-300">—</p>
+                  </div>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center gap-2">
+                  <button id="runBtn" type="button" class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-emerald-950 shadow-[0_8px_30px_rgba(16,185,129,0.15)] transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                    <i data-lucide="play" class="h-4 w-4 fill-current"></i>
+                    <span id="runBtnLabel">KØR PLAYBOOK NU</span>
+                  </button>
+                  <button id="yamlBtn" type="button" class="secondary-button">
+                    <i data-lucide="pencil-line" class="h-4 w-4"></i>
+                    Rediger playbook
+                  </button>
+                  <button id="deletePlaybookBtn" type="button" class="danger-button">
+                    <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                    Slet
+                  </button>
+                  <button id="stopBtn" type="button" class="danger-button hidden">
+                    <i data-lucide="square" class="h-3.5 w-3.5 fill-current"></i>
+                    Stop kørsel
+                  </button>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-white/5 bg-[#111614] p-5 shadow-[0_10px_40px_rgba(0,0,0,0.18)]">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="calendar-clock" class="h-4 w-4 text-emerald-400"></i>
+                  <h3 class="text-sm font-semibold text-zinc-200">Skemalægning</h3>
+                </div>
+                <p class="mt-1 text-[11px] text-zinc-500">Kør automatisk med APScheduler. Gemmes i SQLite.</p>
+
+                <div class="mt-4 space-y-3">
+                  <label class="field-label" for="scheduleInterval">Interval</label>
+                  <select id="scheduleInterval" class="field-input">
+                    <option value="manual">Manuel</option>
+                    <option value="hourly">Hver time</option>
+                    <option value="2h">Hver 2. time</option>
+                    <option value="4h">Hver 4. time</option>
+                    <option value="6h">Hver 6. time</option>
+                    <option value="daily">Dagligt</option>
+                    <option value="weekly">Ugentligt</option>
+                  </select>
+
+                  <div id="scheduleTimeRow" class="hidden">
+                    <label class="field-label" for="scheduleTime">Tidspunkt</label>
+                    <input id="scheduleTime" type="time" value="02:00" class="field-input">
+                  </div>
+
+                  <div id="scheduleDayRow" class="hidden">
+                    <label class="field-label" for="scheduleDay">Ugedag</label>
+                    <select id="scheduleDay" class="field-input">
+                      <option value="mon">Mandag</option>
+                      <option value="tue">Tirsdag</option>
+                      <option value="wed">Onsdag</option>
+                      <option value="thu">Torsdag</option>
+                      <option value="fri">Fredag</option>
+                      <option value="sat">Lørdag</option>
+                      <option value="sun">Søndag</option>
+                    </select>
+                  </div>
+
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <button id="saveScheduleBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+                      <i data-lucide="save" class="h-4 w-4"></i>
+                      Gem
+                    </button>
+                    <button id="disableScheduleBtn" type="button" class="secondary-button">
+                      <i data-lucide="ban" class="h-4 w-4"></i>
+                      Deaktivér
+                    </button>
+                  </div>
+                  <p id="scheduleHint" class="rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[11px] text-zinc-500">Ingen aktiv skemalægning.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="vaultView" class="hidden min-h-0 flex-1 overflow-y-auto p-4 md:p-5 lg:p-6">
+          <div class="mx-auto max-w-6xl space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="flex min-w-0 items-start gap-3">
+                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.07] text-emerald-400">
+                  <i data-lucide="lock-keyhole" class="h-6 w-6"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-[10px] uppercase tracking-[0.16em] text-emerald-400">Ansible Vault</p>
+                  <h2 class="text-xl font-semibold tracking-tight text-zinc-100">Vault / Group Vars</h2>
+                  <p class="mt-1 text-sm text-zinc-500">Administrer gruppevariabler og krypterede hemmeligheder sikkert.</p>
+                  <p id="vaultRootPath" class="mt-1 truncate font-mono text-[11px] text-zinc-600">/etc/ansible/group_vars</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="vaultBackBtn" type="button" class="secondary-button">
+                  <i data-lucide="arrow-left" class="h-4 w-4"></i>
+                  Tilbage til Playbooks
+                </button>
+                <button id="vaultNewGroupBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+                  <i data-lucide="folder-plus" class="h-4 w-4"></i>
+                  Ny gruppe
+                </button>
+              </div>
+            </div>
+
+            <div id="vaultNotice" class="hidden rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3 text-[12px] leading-5 text-amber-200"></div>
+
+            <div id="vaultLoading" class="flex items-center gap-2 rounded-2xl border border-white/5 bg-[#0d1210] px-4 py-8 text-sm text-zinc-500">
+              <i data-lucide="loader-circle" class="h-4 w-4 animate-spin"></i>
+              Indlæser group_vars...
+            </div>
+            <div id="vaultEmpty" class="hidden rounded-2xl border border-dashed border-white/10 bg-[#0d1210] px-6 py-10 text-center">
+              <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/5 bg-white/[0.03] text-zinc-500">
+                <i data-lucide="folder-lock" class="h-6 w-6"></i>
+              </div>
+              <h3 class="mt-3 text-sm font-semibold text-zinc-200">Ingen grupper endnu</h3>
+              <p class="mt-1 text-sm text-zinc-500">Opret en gruppe for at få en `vars.yml` og en krypteret `vault.yml`.</p>
+            </div>
+            <div id="vaultGroupGrid" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/5 bg-[#111614] px-4 py-3">
+              <div class="flex min-w-0 items-center gap-3">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/5 bg-white/[0.03] text-zinc-400">
+                  <i data-lucide="file-key-2" class="h-4 w-4"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="text-[10px] uppercase tracking-[0.14em] text-zinc-500">Gemt nøglefil</p>
+                  <p id="vaultSavedKeyStatus" class="truncate font-mono text-[11px] text-zinc-400">Indlæser...</p>
+                </div>
+              </div>
+              <span id="vaultSavedKeyBadge" class="badge border-zinc-500/20 bg-zinc-500/10 text-zinc-400">Ukendt</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="runSection" class="flex min-h-[470px] flex-1 flex-col border-t border-white/5 bg-[#070a09] lg:min-h-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 px-4 py-2.5">
+            <div class="flex items-center gap-1">
+              <button id="tabTerminal" type="button" class="tab-btn tab-active" data-tab="terminal">
+                <i data-lucide="square-terminal" class="h-4 w-4"></i>
+                Terminal
+              </button>
+              <button id="tabHistory" type="button" class="tab-btn" data-tab="history">
+                <i data-lucide="history" class="h-4 w-4"></i>
+                Historik
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <div id="runStatusBadge" class="badge border-zinc-500/20 bg-zinc-500/10 text-zinc-400">Ingen kørsel</div>
+              <button id="copyOutputBtn" type="button" class="secondary-button px-2.5 py-1.5 text-[11px]" title="Kopiér hele outputtet" aria-label="Kopiér hele outputtet" disabled>
+                <i data-lucide="copy" class="h-3.5 w-3.5"></i>
+                <span class="hidden sm:inline">Kopiér output</span>
+              </button>
+              <button id="terminalStop" type="button" class="danger-button hidden">
+                <i data-lucide="square" class="h-3.5 w-3.5 fill-current"></i>
+                Stop
+              </button>
+            </div>
+          </div>
+
+          <div id="terminalTab" class="flex min-h-0 flex-1 flex-col">
+            <div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-white/5 px-4 py-2 text-[11px] text-zinc-500">
+              <span>Start <span id="runStarted" class="ml-1 text-zinc-300">—</span></span>
+              <span>Slut <span id="runFinished" class="ml-1 text-zinc-300">—</span></span>
+              <span>Varighed <span id="runDuration" class="ml-1 text-zinc-300">—</span></span>
+              <span>Exit code <span id="runExitCode" class="ml-1 font-mono text-zinc-300">—</span></span>
+            </div>
+            <div id="terminalOutput" class="scrollbar min-h-0 flex-1 overflow-y-auto bg-[#050807] p-4 font-mono text-[12.5px] leading-6">
+              <div id="terminalEmpty" class="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 text-center text-zinc-600">
+                <i data-lucide="terminal" class="h-7 w-7"></i>
+                <p>Vælg en playbook og kør den for at se live-output.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="historyTab" class="hidden min-h-0 flex-1 overflow-auto p-4">
+            <div id="historyEmpty" class="flex min-h-[180px] flex-col items-center justify-center gap-2 text-center text-zinc-600">
+              <i data-lucide="history" class="h-7 w-7"></i>
+              <p>Ingen kørsler endnu.</p>
+            </div>
+            <div id="historyTableWrap" class="hidden overflow-hidden rounded-xl border border-white/5">
+              <table class="w-full min-w-[680px] border-collapse text-left text-xs">
+                <thead class="bg-white/[0.03] text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Status</th>
+                    <th class="px-4 py-3 font-medium">Playbook</th>
+                    <th class="px-4 py-3 font-medium">Start</th>
+                    <th class="px-4 py-3 font-medium">Varighed</th>
+                    <th class="px-4 py-3 font-medium">Trigger</th>
+                  </tr>
+                </thead>
+                <tbody id="historyBody" class="divide-y divide-white/5"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="treeContextMenu" class="context-menu hidden" role="menu"></div>
+
+  <div id="folderModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Ny mappe</p>
+          <p class="text-sm font-semibold text-zinc-100">Opret mappe</p>
+        </div>
+        <button id="folderClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <p class="text-[11px] text-zinc-500">Placering: <span id="folderParent" class="font-mono text-zinc-400">/root/ansible</span></p>
+        <div>
+          <label class="field-label" for="folderName">Mappenavn</label>
+          <input id="folderName" type="text" class="field-input" autocomplete="off" placeholder="fx webserver">
+        </div>
+        <p id="folderError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="folderCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="folderCreate" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Opret mappe</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p id="editorKicker" class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Rediger playbook</p>
+          <p id="editorTitle" class="truncate font-mono text-sm text-zinc-200">playbook.yml</p>
+          <p id="editorLocation" class="mt-0.5 truncate font-mono text-[10px] text-zinc-500"></p>
+        </div>
+        <button id="editorClose" type="button" class="icon-button" aria-label="Luk editor">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div id="editorNameRow" class="hidden border-b border-white/5 px-4 py-3">
+        <label class="field-label" for="editorName">Filnavn</label>
+        <input id="editorName" type="text" class="field-input font-mono" autocomplete="off" placeholder="playbook.yml">
+      </div>
+      <textarea id="editorContent" class="scrollbar min-h-[360px] flex-1 resize-none border-0 bg-[#050807] p-4 font-mono text-xs leading-6 text-zinc-300 outline-none" spellcheck="false"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p id="editorError" class="hidden text-[11px] text-red-300"></p>
+          <p id="editorHint" class="text-[10px] text-zinc-600">Ctrl+S gemmer · Tab indrykker</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="editorCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="editorSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+            <i data-lucide="save" class="h-4 w-4"></i>
+            Gem
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="renameModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Omdøb</p>
+          <p id="renamePath" class="truncate font-mono text-sm text-zinc-200">—</p>
+        </div>
+        <button id="renameClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <div>
+          <label class="field-label" for="renameName">Nyt navn</label>
+          <input id="renameName" type="text" class="field-input font-mono" autocomplete="off">
+        </div>
+        <p id="renameError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="renameCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="renameSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Gem navn</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="moveModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Flyt</p>
+          <p id="movePath" class="truncate font-mono text-sm text-zinc-200">—</p>
+        </div>
+        <button id="moveClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <div>
+          <label class="field-label" for="moveTarget">Målmappe</label>
+          <select id="moveTarget" class="field-input font-mono"></select>
+        </div>
+        <p id="moveError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="moveCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="moveSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Flyt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-2xl border border-red-500/20 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.16em] text-red-400">Slet</p>
+          <p id="deletePath" class="truncate font-mono text-sm text-zinc-200">—</p>
+        </div>
+        <button id="deleteClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <p id="deleteWarning" class="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-5 text-red-200"></p>
+        <div id="deleteConfirmRow" class="hidden">
+          <label class="field-label" for="deleteConfirmName">Skriv mappenavnet for at bekræfte</label>
+          <input id="deleteConfirmName" type="text" class="field-input font-mono" autocomplete="off">
+        </div>
+        <p id="deleteError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="deleteCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="deleteConfirm" type="button" class="danger-button">Slet permanent</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sshKeyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">SSH-adgang</p>
+          <p class="text-sm font-semibold text-zinc-200">Send offentlig nøgle</p>
+          <p id="sshKeyMeta" class="mt-0.5 truncate font-mono text-[10px] text-zinc-500">Indlæser nøgle...</p>
+        </div>
+        <button id="sshKeyClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="scrollbar space-y-3 overflow-y-auto p-4">
+        <div class="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">
+          <p class="text-[10px] uppercase tracking-[0.14em] text-zinc-500">Nøgle-fingerprint</p>
+          <p id="sshKeyFingerprint" class="mt-1 break-all font-mono text-[11px] text-emerald-300">—</p>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label class="field-label" for="sshKeyHost">Host eller IP</label>
+            <input id="sshKeyHost" type="text" class="field-input font-mono" autocomplete="off" placeholder="192.168.110.53">
+          </div>
+          <div>
+            <label class="field-label" for="sshKeyPort">Port</label>
+            <input id="sshKeyPort" type="number" min="1" max="65535" value="22" class="field-input font-mono">
+          </div>
+          <div>
+            <label class="field-label" for="sshKeyUsername">Brugernavn</label>
+            <input id="sshKeyUsername" type="text" class="field-input font-mono" autocomplete="username" value="root">
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="sshKeyPassword">Engangsadgangskode</label>
+          <input id="sshKeyPassword" type="password" class="field-input font-mono" autocomplete="current-password" placeholder="Bruges kun til denne forbindelse">
+          <p class="mt-1 text-[10px] text-zinc-500">Adgangskoden sendes til serveren og gemmes eller logges ikke.</p>
+        </div>
+        <div id="sshKeyHostWarning" class="hidden rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-5 text-amber-200">
+          <p>Serverens host key er ukendt. Kontroller fingerprintet, før du godkender.</p>
+          <p id="sshKeyHostFingerprint" class="mt-1 break-all font-mono text-[10px] text-amber-300">—</p>
+          <button id="sshKeyTrustBtn" type="button" class="secondary-button mt-2 border-amber-500/20 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20">Godkend og send</button>
+        </div>
+        <p id="sshKeyError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="sshKeyCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="sshKeySend" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+            <i data-lucide="key-round" class="h-4 w-4"></i>
+            Send nøgle
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="shellModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-2 sm:p-4">
+    <div class="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Lokal CLI</p>
+          <p class="text-sm font-semibold text-zinc-200">Ansible-server</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="shellStatus" class="rounded-full border border-white/5 bg-white/[0.03] px-2.5 py-1 text-[10px] text-zinc-400">Klar</span>
+          <button id="shellDisconnect" type="button" class="secondary-button" disabled>
+            <i data-lucide="unplug" class="h-4 w-4"></i>
+            Afbryd
+          </button>
+          <button id="shellClose" type="button" class="icon-button" aria-label="Luk shell">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="shellInfo" class="hidden border-b border-white/5 px-4 py-2 text-[11px] text-zinc-400">
+        <span id="shellInfoUser" class="font-mono text-zinc-300">—</span>
+        <span class="mx-1 text-zinc-600">·</span>
+        <span id="shellInfoShell" class="font-mono text-zinc-300">—</span>
+        <span class="mx-1 text-zinc-600">·</span>
+        <span id="shellInfoCwd" class="font-mono text-zinc-300">—</span>
+      </div>
+      <p class="border-b border-amber-500/15 bg-amber-500/[0.04] px-4 py-2 text-[11px] text-amber-200/90">Fuld shell med dashboardets rettigheder. Giv kun adgang til personer og forbindelser, du stoler på.</p>
+      <p id="shellError" class="hidden border-b border-red-500/20 bg-red-500/[0.06] px-4 py-2 text-[11px] text-red-300"></p>
+      <div id="shellTerminal" class="scrollbar min-h-0 flex-1 overflow-hidden bg-[#050807] p-2"></div>
+    </div>
+  </div>
+
+  <div id="pingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Netværk</p>
+          <p class="text-sm font-semibold text-zinc-200">Ping</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="pingStatus" class="rounded-full border border-white/5 bg-white/[0.03] px-2.5 py-1 text-[10px] text-zinc-400">Klar</span>
+          <button id="pingClose" type="button" class="icon-button" aria-label="Luk ping">
+            <i data-lucide="x" class="h-4 w-4"></i>
+          </button>
+        </div>
+      </div>
+      <div class="grid gap-3 border-b border-white/5 px-4 py-3 sm:grid-cols-3">
+        <div class="min-w-0">
+          <label class="field-label" for="pingSubnet">Subnet</label>
+          <div class="flex gap-2">
+            <select id="pingSubnet" class="field-input min-w-0 flex-1 font-mono"></select>
+            <button id="pingAddSubnetBtn" type="button" class="icon-button" title="Tilføj subnet" aria-label="Tilføj subnet">
+              <i data-lucide="plus" class="h-4 w-4"></i>
+            </button>
+            <button id="pingDeleteSubnetBtn" type="button" class="icon-button" title="Slet subnet" aria-label="Slet subnet" disabled>
+              <i data-lucide="trash-2" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="min-w-0">
+          <label class="field-label" for="pingHost">Host eller IP</label>
+          <input id="pingHost" type="text" class="field-input font-mono" placeholder="53 eller 192.168.110.53" autocomplete="off">
+          <p id="pingTargetPreview" class="mt-1 truncate font-mono text-[10px] text-zinc-500">—</p>
+        </div>
+        <div class="flex items-end gap-2">
+          <button id="pingStartBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+            <i data-lucide="play" class="h-4 w-4"></i>
+            Start
+          </button>
+          <button id="pingStopBtn" type="button" class="secondary-button" disabled>
+            <i data-lucide="square" class="h-4 w-4"></i>
+            Stop
+          </button>
+        </div>
+      </div>
+      <div id="pingSubnetForm" class="hidden border-b border-white/5 bg-white/[0.02] px-4 py-3">
+        <div class="grid gap-2 sm:grid-cols-2">
+          <input id="pingSubnetName" type="text" class="field-input" placeholder="Navn, fx LAN" autocomplete="off">
+          <input id="pingSubnetValue" type="text" class="field-input font-mono" placeholder="192.168.110.x" autocomplete="off">
+        </div>
+        <div class="mt-2 flex gap-2">
+          <button id="pingSubnetSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Gem subnet</button>
+          <button id="pingSubnetCancel" type="button" class="secondary-button">Annuller</button>
+        </div>
+        <p id="pingSubnetError" class="hidden mt-2 text-[11px] text-red-300"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 border-b border-white/5 px-4 py-3 text-[11px] sm:grid-cols-4">
+        <div><span class="text-zinc-500">Target</span><p id="pingTarget" class="truncate font-mono text-zinc-200">—</p></div>
+        <div><span class="text-zinc-500">Svar</span><p id="pingReceived" class="font-mono text-zinc-200">0</p></div>
+        <div><span class="text-zinc-500">Sidste</span><p id="pingLast" class="font-mono text-zinc-200">—</p></div>
+        <div><span class="text-zinc-500">Gns.</span><p id="pingAvg" class="font-mono text-zinc-200">—</p></div>
+      </div>
+      <p id="pingError" class="hidden border-b border-red-500/20 bg-red-500/[0.06] px-4 py-2 text-[11px] text-red-300"></p>
+      <pre id="pingOutput" class="scrollbar min-h-0 flex-1 overflow-auto whitespace-pre-wrap bg-[#050807] p-3 font-mono text-[11px] leading-5 text-zinc-300"></pre>
+    </div>
+  </div>
+
+  <div id="vaultGroupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Group Vars</p>
+          <p id="vaultGroupTitle" class="truncate text-sm font-semibold text-zinc-100">gruppe</p>
+          <p id="vaultGroupPath" class="mt-0.5 truncate font-mono text-[10px] text-zinc-500">—</p>
+        </div>
+        <button id="vaultGroupClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1 border-b border-white/5 px-4 py-2">
+        <button id="vaultVarsTab" type="button" class="tab-btn tab-active" data-vault-tab="vars">
+          <i data-lucide="file-text" class="h-4 w-4"></i>
+          Rediger vars.yml
+        </button>
+        <button id="vaultVaultTab" type="button" class="tab-btn" data-vault-tab="vault">
+          <i data-lucide="lock-keyhole" class="h-4 w-4"></i>
+          Rediger vault.yml
+        </button>
+      </div>
+
+      <div class="scrollbar min-h-0 flex-1 overflow-y-auto p-4">
+        <div id="vaultVarsPane" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-semibold text-zinc-200">Klartekst-variabler</p>
+              <p id="vaultVarsStatus" class="mt-0.5 text-[11px] text-zinc-500">Indlæser...</p>
+            </div>
+            <span id="vaultVarsBadge" class="badge border-zinc-500/20 bg-zinc-500/10 text-zinc-400">Ukendt</span>
+          </div>
+          <textarea id="vaultVarsContent" class="scrollbar min-h-[320px] w-full resize-y rounded-xl border border-white/5 bg-[#050807] p-4 font-mono text-xs leading-6 text-zinc-300 outline-none focus:border-emerald-500/30" spellcheck="false"></textarea>
+          <p id="vaultVarsError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[10px] text-zinc-600">Gemmes ukrypteret som <span class="font-mono">vars.yml</span> med mode 644.</p>
+            <div class="flex gap-2">
+              <button id="vaultVarsReload" type="button" class="secondary-button">Genindlæs</button>
+              <button id="vaultVarsSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+                <i data-lucide="save" class="h-4 w-4"></i>
+                Gem vars.yml
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="vaultVaultPane" class="hidden space-y-3">
+          <div class="rounded-2xl border border-white/5 bg-[#111614] p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p id="vaultAuthTitle" class="text-sm font-semibold text-zinc-200">Lås vault.yml op</p>
+                <p id="vaultAuthDescription" class="mt-0.5 text-[11px] text-zinc-500">Brug den samme adgangskode til unlock og gem. Den genbruges automatisk i denne session.</p>
+              </div>
+              <span id="vaultAuthBadge" class="badge border-amber-500/20 bg-amber-500/10 text-amber-300">Låst</span>
+            </div>
+            <div id="vaultAuthFields" class="mt-3 space-y-2">
+              <label class="field-label" for="vaultPassword">Vault-adgangskode</label>
+              <input id="vaultPassword" type="password" class="field-input font-mono" autocomplete="off" placeholder="Indtast adgangskode">
+              <div class="flex flex-wrap gap-2">
+                <button id="vaultUseSavedBtn" type="button" class="secondary-button">
+                  <i data-lucide="file-key-2" class="h-4 w-4"></i>
+                  Brug gemt nøglefil
+                </button>
+                <button id="vaultUnlockBtn" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+                  <i data-lucide="lock-open" class="h-4 w-4"></i>
+                  Lås op
+                </button>
+              </div>
+            </div>
+            <div id="vaultAuthUnlocked" class="mt-3 hidden items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2">
+              <p id="vaultAuthSource" class="text-[11px] text-emerald-200">Låst op.</p>
+              <button id="vaultForgetAuthBtn" type="button" class="secondary-button px-2 py-1 text-[10px]">Skift adgangskode</button>
+            </div>
+            <p id="vaultAuthError" class="mt-2 hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+          </div>
+
+          <div id="vaultEditorWrap" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-semibold text-zinc-200">Krypteret indhold</p>
+                <p id="vaultVaultStatus" class="mt-0.5 text-[11px] text-zinc-500">—</p>
+              </div>
+              <span id="vaultVaultBadge" class="badge border-emerald-500/20 bg-emerald-500/10 text-emerald-300">Krypteret</span>
+            </div>
+            <textarea id="vaultVaultContent" class="scrollbar min-h-[320px] w-full resize-y rounded-xl border border-white/5 bg-[#050807] p-4 font-mono text-xs leading-6 text-zinc-300 outline-none focus:border-emerald-500/30" spellcheck="false"></textarea>
+            <p id="vaultVaultError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-[10px] text-zinc-600">Plaintext sendes via stdin og gemmes aldrig på disk. Filen får mode 600.</p>
+              <div class="flex gap-2">
+                <button id="vaultVaultReload" type="button" class="secondary-button">Genindlæs</button>
+                <button id="vaultVaultSave" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+                  <i data-lucide="lock" class="h-4 w-4"></i>
+                  Gem og krypter
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="vaultNewGroupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div>
+          <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Group Vars</p>
+          <p class="text-sm font-semibold text-zinc-100">Opret ny gruppe</p>
+        </div>
+        <button id="vaultNewGroupClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <p class="text-[11px] leading-5 text-zinc-500">Gruppen oprettes med en tom <span class="font-mono text-zinc-400">vars.yml</span> og en krypteret <span class="font-mono text-zinc-400">vault.yml</span>.</p>
+        <div>
+          <label class="field-label" for="vaultNewGroupName">Gruppenavn</label>
+          <input id="vaultNewGroupName" type="text" class="field-input font-mono" autocomplete="off" placeholder="fx webservers">
+        </div>
+        <div>
+          <label class="field-label" for="vaultNewGroupPassword">Vault-adgangskode</label>
+          <input id="vaultNewGroupPassword" type="password" class="field-input font-mono" autocomplete="off" placeholder="Adgangskode til vault.yml">
+        </div>
+        <button id="vaultNewGroupUseSaved" type="button" class="secondary-button">
+          <i data-lucide="file-key-2" class="h-4 w-4"></i>
+          <span id="vaultNewGroupSavedLabel">Brug gemt nøglefil (/root/.vault_pass)</span>
+        </button>
+        <p id="vaultNewGroupAuthHint" class="hidden rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-emerald-200">Gemt nøglefil er valgt.</p>
+        <p id="vaultNewGroupError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="vaultNewGroupCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="vaultNewGroupCreate" type="button" class="secondary-button border-emerald-500/20 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">
+            <i data-lucide="folder-plus" class="h-4 w-4"></i>
+            Opret gruppe
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="vaultDeleteGroupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#0e1311] shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-white/5 px-4 py-3">
+        <div class="flex min-w-0 items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/[0.06] text-red-300">
+            <i data-lucide="trash-2" class="h-4 w-4"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-[0.16em] text-zinc-500">Group Vars</p>
+            <p class="text-sm font-semibold text-zinc-100">Slet gruppe</p>
+          </div>
+        </div>
+        <button id="vaultDeleteGroupClose" type="button" class="icon-button" aria-label="Luk">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 p-4">
+        <p class="rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-5 text-red-200">
+          Hele gruppemappen slettes permanent. Handlingen kan ikke fortrydes.
+        </p>
+        <div class="rounded-xl border border-white/5 bg-[#111614] px-3 py-2">
+          <p id="vaultDeleteGroupName" class="truncate text-sm font-semibold text-zinc-100">gruppe</p>
+          <p id="vaultDeleteGroupPath" class="mt-0.5 truncate font-mono text-[10px] text-zinc-500">—</p>
+        </div>
+        <div>
+          <label class="field-label" for="vaultDeleteGroupConfirm">Skriv gruppenavnet for at bekræfte</label>
+          <input id="vaultDeleteGroupConfirm" type="text" class="field-input font-mono" autocomplete="off" spellcheck="false">
+        </div>
+        <p id="vaultDeleteGroupError" class="hidden rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-[11px] text-red-300"></p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="vaultDeleteGroupCancel" type="button" class="secondary-button">Annuller</button>
+          <button id="vaultDeleteGroupConfirmBtn" type="button" class="danger-button" disabled>
+            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+            Slet gruppe permanent
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="fixed bottom-4 right-4 z-[60] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2"></div>
+
+  <script src="/static/vendor/lucide.min.js"></script>
+  <script src="/static/vendor/xterm/xterm.js"></script>
+  <script src="/static/vendor/xterm/addon-fit.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
